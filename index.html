@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Человек на зелёном поле</title>
+  <title>Фантастический аватар на зелёном поле</title>
   <style>
     body { margin: 0; overflow: hidden; }
     canvas { display: block; }
@@ -42,12 +42,16 @@
   ground.position.y = -0.02;
   scene.add(ground);
 
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe7ad82 });
-  const clothes = new THREE.MeshStandardMaterial({ color: 0x2868c7 });
-  const trousers = new THREE.MeshStandardMaterial({ color: 0x303b55 });
-  const shoes = new THREE.MeshStandardMaterial({ color: 0x252525 });
+  const skin = new THREE.MeshStandardMaterial({
+    color: 0x258bb5,
+    roughness: 0.85
+  });
+  const clothes = new THREE.MeshStandardMaterial({ color: 0x263e48 });
+  const trousers = new THREE.MeshStandardMaterial({ color: 0x243b43 });
+  const darkBlue = new THREE.MeshStandardMaterial({ color: 0x126386 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x172b32 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x58c4d2 });
 
-  // Создать шарик и поставить его в нужное место
   function sphere(radius, x, y, z, material) {
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(radius, 24, 16),
@@ -58,56 +62,116 @@
     return mesh;
   }
 
-  // Создать цилиндр между двумя точками
-  function limb(start, end, radius, material) {
+  function limb(start, end, radius, material, radiusEnd = radius) {
     const a = new THREE.Vector3(...start);
     const b = new THREE.Vector3(...end);
     const direction = new THREE.Vector3().subVectors(b, a);
 
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, direction.length(), 12),
+      new THREE.CylinderGeometry(radiusEnd, radius, direction.length(), 12),
       material
     );
 
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
-      direction.normalize()
+      direction.clone().normalize()
     );
     scene.add(mesh);
     return mesh;
   }
 
-  // Тело и голова
-  sphere(0.32, 0, 1.45, 0, clothes); // туловище
-  sphere(0.22, 0, 1.95, 0, skin);    // голова
+  // Туловище и голова
+  sphere(0.32, 0, 1.45, 0, clothes);
+  sphere(0.22, 0, 1.95, 0, skin);
+
+  // Длинные заострённые уши
+  limb([-0.16, 2.03, 0], [-0.38, 2.38, 0], 0.075, skin, 0.008);
+  limb([ 0.16, 2.03, 0], [ 0.38, 2.38, 0], 0.075, skin, 0.008);
+
+  // Глаза
+  sphere(0.035, -0.09, 1.98, 0.19, eyeMat);
+  sphere(0.035,  0.09, 1.98, 0.19, eyeMat);
 
   // Руки
-  limb([-0.25, 1.62, 0], [-0.48, 1.15, 0], 0.09, clothes);
+  limb([-0.25, 1.62, 0], [-0.48, 1.15, 0], 0.09, skin);
   limb([-0.48, 1.15, 0], [-0.42, 0.78, 0], 0.07, skin);
-  limb([ 0.25, 1.62, 0], [ 0.48, 1.15, 0], 0.09, clothes);
+  limb([ 0.25, 1.62, 0], [ 0.48, 1.15, 0], 0.09, skin);
   limb([ 0.48, 1.15, 0], [ 0.42, 0.78, 0], 0.07, skin);
 
-  // Ноги и обувь
+  // Простые светлые отметины на руках
+  sphere(0.045, -0.39, 1.38, 0.02, stripeMat);
+  sphere(0.045,  0.39, 1.38, 0.02, stripeMat);
+
+  // Ноги
   limb([-0.13, 1.18, 0], [-0.16, 0.58, 0], 0.12, trousers);
-  limb([-0.16, 0.58, 0], [-0.16, 0.12, 0], 0.09, trousers);
-  sphere(0.12, -0.16, 0.09, 0.08, shoes);
+  limb([-0.16, 0.58, 0], [-0.16, 0.12, 0], 0.09, skin);
+  sphere(0.12, -0.16, 0.09, 0.08, darkBlue);
 
   limb([0.13, 1.18, 0], [0.16, 0.58, 0], 0.12, trousers);
-  limb([0.16, 0.58, 0], [0.16, 0.12, 0], 0.09, trousers);
-  sphere(0.12, 0.16, 0.09, 0.08, shoes);
+  limb([0.16, 0.58, 0], [0.16, 0.12, 0], 0.09, skin);
+  sphere(0.12, 0.16, 0.09, 0.08, darkBlue);
 
-  // Перерисовывать сцену при изменении размера окна
+  // Хвост из сегментов, уходит назад и изгибается в сторону
+  const tailPoints = [
+    [0, 1.12, -0.18],
+    [0, 0.95, -0.42],
+    [0.08, 0.78, -0.68],
+    [0.22, 0.72, -0.94],
+    [0.42, 0.82, -1.15],
+    [0.62, 1.02, -1.28],
+    [0.78, 1.22, -1.34]
+  ];
+
+  for (let i = 0; i < tailPoints.length - 1; i++) {
+    const radius = 0.09 * (1 - i / tailPoints.length);
+    limb(tailPoints[i], tailPoints[i + 1], radius, skin, radius * 0.9);
+  }
+
+  // Полоски на хвосте
+  for (const [x, y, z] of [
+    [0.04, 0.87, -0.56],
+    [0.18, 0.74, -0.82],
+    [0.35, 0.77, -1.07],
+    [0.55, 0.94, -1.23]
+  ]) {
+    sphere(0.035, x, y, z, stripeMat);
+  }
+
+  // Лёгкое покачивание хвоста
+  const tail = new THREE.Group();
+  scene.add(tail);
+
+  // Перерисовка при изменении размера окна
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  const clock = new THREE.Clock();
+
   function animate() {
     requestAnimationFrame(animate);
+
+    const t = clock.getElapsedTime();
+
+    // Небольшое движение персонажа и хвоста
+    scene.children.forEach((object) => {
+      if (object.userData.tailTip) {
+        object.position.x = 0.78 + Math.sin(t * 2) * 0.08;
+        object.position.y = 1.22 + Math.sin(t * 2.5) * 0.06;
+      }
+    });
+
     renderer.render(scene, camera);
   }
+
+  // Помечаем кончик хвоста для анимации
+  const tailTip = scene.children.find(
+    object => object.position.x === 0.78 && object.position.y === 1.22
+  );
+  if (tailTip) tailTip.userData.tailTip = true;
 
   animate();
 </script>
