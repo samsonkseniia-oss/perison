@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Фантастический аватар на зелёном поле</title>
+  <title>Персонаж на зелёном поле</title>
   <style>
     body { margin: 0; overflow: hidden; }
     canvas { display: block; }
@@ -14,164 +14,192 @@
   import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9bd4ff);
+  scene.background = new THREE.Color(0x9fc8e3);
+  scene.fog = new THREE.Fog(0x9fc8e3, 12, 35);
 
   const camera = new THREE.PerspectiveCamera(
-    50, window.innerWidth / window.innerHeight, 0.1, 100
+    38, window.innerWidth / window.innerHeight, 0.1, 100
   );
-  camera.position.set(4, 3, 6);
-  camera.lookAt(0, 1, 0);
+  camera.position.set(4.5, 3.2, 7);
+  camera.lookAt(0, 1.15, 0);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
   document.body.appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x56713b, 2));
+  // Свет
+  scene.add(new THREE.HemisphereLight(0xdceeff, 0x52613b, 1.6));
 
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.position.set(4, 8, 5);
+  const sun = new THREE.DirectionalLight(0xffedcf, 3);
+  sun.position.set(-4, 8, 5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -6;
+  sun.shadow.camera.right = 6;
+  sun.shadow.camera.top = 6;
+  sun.shadow.camera.bottom = -6;
   scene.add(sun);
 
-  // Зелёное поле
+  // Материалы
+  const skin = new THREE.MeshStandardMaterial({
+    color: 0x347f9b, roughness: 0.72
+  });
+  const skinLight = new THREE.MeshStandardMaterial({
+    color: 0x52a4b7, roughness: 0.68
+  });
+  const clothing = new THREE.MeshStandardMaterial({
+    color: 0x303d38, roughness: 0.9
+  });
+  const pants = new THREE.MeshStandardMaterial({
+    color: 0x293d43, roughness: 0.9
+  });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x172b32, roughness: 0.5
+  });
+  const eye = new THREE.MeshStandardMaterial({
+    color: 0x101a1d, roughness: 0.25
+  });
+
+  // Поле
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(200, 200),
-    new THREE.MeshStandardMaterial({ color: 0x38a844 })
+    new THREE.MeshStandardMaterial({ color: 0x4c9a45, roughness: 1 })
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.02;
+  ground.position.y = -0.03;
+  ground.receiveShadow = true;
   scene.add(ground);
 
-  const skin = new THREE.MeshStandardMaterial({
-    color: 0x258bb5,
-    roughness: 0.85
-  });
-  const clothes = new THREE.MeshStandardMaterial({ color: 0x263e48 });
-  const trousers = new THREE.MeshStandardMaterial({ color: 0x243b43 });
-  const darkBlue = new THREE.MeshStandardMaterial({ color: 0x126386 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x172b32 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x58c4d2 });
+  const character = new THREE.Group();
+  scene.add(character);
 
-  function sphere(radius, x, y, z, material) {
+  function ellipsoid(parent, x, y, z, sx, sy, sz, material) {
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 24, 16),
+      new THREE.SphereGeometry(1, 32, 24),
       material
     );
     mesh.position.set(x, y, z);
-    scene.add(mesh);
+    mesh.scale.set(sx, sy, sz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
     return mesh;
   }
 
-  function limb(start, end, radius, material, radiusEnd = radius) {
+  function capsuleBetween(parent, start, end, radius, material, endRadius = radius) {
     const a = new THREE.Vector3(...start);
     const b = new THREE.Vector3(...end);
-    const direction = new THREE.Vector3().subVectors(b, a);
+    const d = new THREE.Vector3().subVectors(b, a);
 
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radiusEnd, radius, direction.length(), 12),
+      new THREE.CylinderGeometry(endRadius, radius, d.length(), 20, 1),
       material
     );
 
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
-      direction.clone().normalize()
+      d.clone().normalize()
     );
-    scene.add(mesh);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+
+    // Сглаженные концы сегмента
+    ellipsoid(parent, a.x, a.y, a.z, radius, radius, radius, material);
+    ellipsoid(parent, b.x, b.y, b.z, endRadius, endRadius, endRadius, material);
+
     return mesh;
   }
 
-  // Туловище и голова
-  sphere(0.32, 0, 1.45, 0, clothes);
-  sphere(0.22, 0, 1.95, 0, skin);
+  // Туловище и таз
+  ellipsoid(character, 0, 1.38, 0, 0.31, 0.43, 0.20, clothing);
+  ellipsoid(character, 0, 1.03, 0, 0.30, 0.19, 0.20, pants);
+  ellipsoid(character, 0, 1.69, 0, 0.27, 0.18, 0.18, clothing);
 
-  // Длинные заострённые уши
-  limb([-0.16, 2.03, 0], [-0.38, 2.38, 0], 0.075, skin, 0.008);
-  limb([ 0.16, 2.03, 0], [ 0.38, 2.38, 0], 0.075, skin, 0.008);
+  // Шея и голова
+  capsuleBetween(character, [0, 1.69, 0], [0, 1.82, 0], 0.095, skin);
+  ellipsoid(character, 0, 2.00, 0, 0.19, 0.25, 0.17, skin);
+
+  // Скулы и нос
+  ellipsoid(character, -0.11, 1.98, 0.11, 0.07, 0.08, 0.065, skinLight);
+  ellipsoid(character,  0.11, 1.98, 0.11, 0.07, 0.08, 0.065, skinLight);
+  ellipsoid(character, 0, 1.96, 0.17, 0.035, 0.075, 0.035, skinLight);
 
   // Глаза
-  sphere(0.035, -0.09, 1.98, 0.19, eyeMat);
-  sphere(0.035,  0.09, 1.98, 0.19, eyeMat);
+  ellipsoid(character, -0.075, 2.04, 0.151, 0.025, 0.034, 0.016, eye);
+  ellipsoid(character,  0.075, 2.04, 0.151, 0.025, 0.034, 0.016, eye);
 
-  // Руки
-  limb([-0.25, 1.62, 0], [-0.48, 1.15, 0], 0.09, skin);
-  limb([-0.48, 1.15, 0], [-0.42, 0.78, 0], 0.07, skin);
-  limb([ 0.25, 1.62, 0], [ 0.48, 1.15, 0], 0.09, skin);
-  limb([ 0.48, 1.15, 0], [ 0.42, 0.78, 0], 0.07, skin);
+  // Длинные заострённые уши
+  capsuleBetween(character, [-0.14, 2.09, 0], [-0.36, 2.36, 0], 0.065, skin, 0.004);
+  capsuleBetween(character, [ 0.14, 2.09, 0], [ 0.36, 2.36, 0], 0.065, skin, 0.004);
 
-  // Простые светлые отметины на руках
-  sphere(0.045, -0.39, 1.38, 0.02, stripeMat);
-  sphere(0.045,  0.39, 1.38, 0.02, stripeMat);
+  // Руки, с плечами и локтями
+  for (const side of [-1, 1]) {
+    const shoulder = [side * 0.27, 1.63, 0];
+    const elbow = [side * 0.43, 1.25, 0.015];
+    const wrist = [side * 0.40, 0.91, 0.04];
 
-  // Ноги
-  limb([-0.13, 1.18, 0], [-0.16, 0.58, 0], 0.12, trousers);
-  limb([-0.16, 0.58, 0], [-0.16, 0.12, 0], 0.09, skin);
-  sphere(0.12, -0.16, 0.09, 0.08, darkBlue);
-
-  limb([0.13, 1.18, 0], [0.16, 0.58, 0], 0.12, trousers);
-  limb([0.16, 0.58, 0], [0.16, 0.12, 0], 0.09, skin);
-  sphere(0.12, 0.16, 0.09, 0.08, darkBlue);
-
-  // Хвост из сегментов, уходит назад и изгибается в сторону
-  const tailPoints = [
-    [0, 1.12, -0.18],
-    [0, 0.95, -0.42],
-    [0.08, 0.78, -0.68],
-    [0.22, 0.72, -0.94],
-    [0.42, 0.82, -1.15],
-    [0.62, 1.02, -1.28],
-    [0.78, 1.22, -1.34]
-  ];
-
-  for (let i = 0; i < tailPoints.length - 1; i++) {
-    const radius = 0.09 * (1 - i / tailPoints.length);
-    limb(tailPoints[i], tailPoints[i + 1], radius, skin, radius * 0.9);
+    ellipsoid(character, shoulder[0], shoulder[1], shoulder[2], 0.13, 0.14, 0.13, clothing);
+    capsuleBetween(character, shoulder, elbow, 0.085, skin);
+    ellipsoid(character, elbow[0], elbow[1], elbow[2], 0.075, 0.075, 0.075, skin);
+    capsuleBetween(character, elbow, wrist, 0.065, skin);
+    ellipsoid(character, wrist[0], wrist[1], wrist[2], 0.07, 0.09, 0.06, skin);
   }
 
-  // Полоски на хвосте
-  for (const [x, y, z] of [
-    [0.04, 0.87, -0.56],
-    [0.18, 0.74, -0.82],
-    [0.35, 0.77, -1.07],
-    [0.55, 0.94, -1.23]
-  ]) {
-    sphere(0.035, x, y, z, stripeMat);
+  // Ноги и ступни
+  for (const side of [-1, 1]) {
+    const hip = [side * 0.15, 1.04, 0];
+    const knee = [side * 0.17, 0.57, 0.015];
+    const ankle = [side * 0.17, 0.13, 0.015];
+
+    capsuleBetween(character, hip, knee, 0.13, pants, 0.105);
+    ellipsoid(character, knee[0], knee[1], knee[2], 0.105, 0.11, 0.105, pants);
+    capsuleBetween(character, knee, ankle, 0.09, skin, 0.065);
+
+    // Ступня направлена вперёд
+    ellipsoid(character, side * 0.17, 0.085, 0.12, 0.095, 0.07, 0.18, dark);
   }
 
-  // Лёгкое покачивание хвоста
-  const tail = new THREE.Group();
-  scene.add(tail);
+  // Плавно изогнутый хвост
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 1.12, -0.14),
+    new THREE.Vector3(0.02, 0.91, -0.42),
+    new THREE.Vector3(0.12, 0.73, -0.72),
+    new THREE.Vector3(0.31, 0.69, -1.02),
+    new THREE.Vector3(0.53, 0.83, -1.23),
+    new THREE.Vector3(0.71, 1.08, -1.32),
+    new THREE.Vector3(0.76, 1.30, -1.34)
+  ]);
 
-  // Перерисовка при изменении размера окна
+  const tailGeometry = new THREE.TubeGeometry(tailCurve, 48, 0.075, 12, false);
+  const tail = new THREE.Mesh(tailGeometry, skin);
+  tail.castShadow = true;
+  character.add(tail);
+
+  // Мягкие кольца-отметины на хвосте
+  for (const t of [0.27, 0.48, 0.68, 0.84]) {
+    const p = tailCurve.getPointAt(t);
+    ellipsoid(character, p.x, p.y, p.z, 0.045, 0.045, 0.045, skinLight);
+  }
+
+  // Камера и рендер
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  const clock = new THREE.Clock();
-
   function animate() {
     requestAnimationFrame(animate);
-
-    const t = clock.getElapsedTime();
-
-    // Небольшое движение персонажа и хвоста
-    scene.children.forEach((object) => {
-      if (object.userData.tailTip) {
-        object.position.x = 0.78 + Math.sin(t * 2) * 0.08;
-        object.position.y = 1.22 + Math.sin(t * 2.5) * 0.06;
-      }
-    });
-
     renderer.render(scene, camera);
   }
-
-  // Помечаем кончик хвоста для анимации
-  const tailTip = scene.children.find(
-    object => object.position.x === 0.78 && object.position.y === 1.22
-  );
-  if (tailTip) tailTip.userData.tailTip = true;
 
   animate();
 </script>
